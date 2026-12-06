@@ -425,9 +425,9 @@ class AppController(QObject):
                 self.backend.refresh_encryption(jid)
         return s
 
-    def _on_message(self, jid: str, body: str, encrypted: bool) -> None:
+    def _on_message(self, jid: str, body: str, encrypted: bool, sent_at: float = 0.0) -> None:
         s = self.session(jid)
-        s.receive(body, encrypted)
+        s.receive(body, encrypted, sent_at)
         win = self.windows.get(jid)
         if win is None or not win.property("active"):
             self.roster.add_unread(jid)

@@ -41,3 +41,18 @@ def test_notifications_dedupe_subscription(qapp):
     assert n.count == 2
     n.remove_where(kind="error")
     assert [i["text"] for i in n.items()] == ["y"]
+
+
+def test_message_time():
+    from datetime import datetime
+
+    from jaba_da_hat.models import MessageModel, message_time
+
+    now = datetime(2026, 12, 6, 18, 30)
+    assert message_time(datetime(2026, 12, 6, 9, 5).timestamp(), now) == "09:05"
+    assert message_time(datetime(2026, 12, 5, 23, 59).timestamp(), now) == "5 Dec 23:59"
+    assert message_time(datetime(2025, 12, 31, 8, 0).timestamp(), now) == "31 Dec 2025 08:00"
+
+    m = MessageModel()
+    m.add_text("in", "sent yesterday", sent_at=datetime(2026, 12, 5, 23, 59).timestamp())
+    assert m.plain_rows()[0]["time"] == message_time(datetime(2026, 12, 5, 23, 59).timestamp())

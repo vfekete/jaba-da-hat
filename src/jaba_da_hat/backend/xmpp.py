@@ -390,7 +390,7 @@ class XmppBackend(Backend):
             try:
                 f["url"], f["iv"], f["key"] = aesgcm.parse(url)
             except ValueError:
-                self.messageReceived.emit(jid, url, True)  # not a valid encrypted link: show it as text
+                self.messageReceived.emit(jid, url, True, 0.0)  # not a valid encrypted link: show it as text
                 return
         self._files[tid] = f
         self.fileOffered.emit(tid, jid, file_name_from_url(f["url"]), 0)
@@ -841,8 +841,9 @@ def _make_client_class():
         def _on_message(self, msg) -> None:
             asyncio.ensure_future(self._process(msg))
 
-        async def _process(self, msg, archive_id: str = "") -> None:
+        async def _process(self, msg, archive_id: str = "", sent_at: float = 0.0) -> None:
             async with self._msg_lock:
+                sent_at = sent_at or _sent_at(msg)
                 mtype = msg["type"]
                 peer = msg["from"].bare
                 if mtype == "error":
@@ -867,7 +868,7 @@ def _make_client_class():
                     if link:  # a file shared inside the encrypted chat (XEP-0454 aesgcm:// or https)
                         self.backend._post.emit(lambda: self.backend._offer_link(peer, link))
                     elif body:
-                        self.backend._emit(self.backend.messageReceived, peer, body, True)
+                        self.backend._emit(self.backend.messageReceived, peer, body, True, sent_at)
                     if notice:
                         self._notice(peer, notice)
                     return
@@ -876,7 +877,7 @@ def _make_client_class():
                 if link:
                     self.backend._post.emit(lambda: self.backend._offer_link(peer, link))
                 elif body:
-                    self.backend._emit(self.backend.messageReceived, peer, body, False)
+                    self.backend._emit(self.backend.messageReceived, peer, body, False, sent_at)
 
         def _notice(self, jid: str, text: str) -> None:
             self.backend._emit(self.backend.notice, jid, text)
@@ -949,14 +950,22 @@ def _make_client_class():
             me = self.boundjid.bare
             try:
                 async for result in self.plugin["xep_0313"].iterate(start=since, rsm={"max": MAM_PAGE}, total=MAM_LIMIT):
-                    fwd = result["mam_result"]["forwarded"]["stanza"]
+                    forwarded = result["mam_result"]["forwarded"]
+                    fwd = forwarded["stanza"]
                     if fwd["from"].bare == me:
                         continue  # what I wrote elsewhere is shown only live (carbons)
-                    await self._process(fwd, archive_id=result["mam_result"]["id"])
+                    await self._process(fwd, archive_id=result["mam_result"]["id"], sent_at=_sent_at(forwarded))
             except Exception as exc:  # noqa: BLE001
                 log.info("server history unavailable: %s", _describe(exc))
 
     return Client
+
+
+def _sent_at(stanza) -> float:
+    """Unix time from a stanza's XEP-0203 <delay/> (offline storage, archive), or 0 when it has none."""
+    delay = stanza.get_plugin("delay", check=True)
+    stamp = delay["stamp"] if delay is not None else None
+    return stamp.timestamp() if stamp else 0.0
 
 
 def _max_upload_size(info) -> int:

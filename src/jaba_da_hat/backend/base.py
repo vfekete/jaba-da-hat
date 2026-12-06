@@ -23,7 +23,8 @@ class Backend(QObject):
     contactRemoved = Signal(str)
     presenceReceived = Signal(str, str, str)  # jid, presence, status text
     # Messaging
-    messageReceived = Signal(str, str, bool)  # jid, body, encrypted
+    # jid, body, encrypted, when it was sent (Unix time; 0 = just now) — for offline and archived messages
+    messageReceived = Signal(str, str, bool, float)
     messageSentElsewhere = Signal(str, str, bool)  # jid, body, encrypted: I wrote it on another device (XEP-0280)
     notice = Signal(str, str)  # jid, text: a line for that chat (e.g. message not sent, unapproved device)
     # OMEMO
