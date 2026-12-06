@@ -48,6 +48,10 @@ class Recorder:
     def of(self, name):
         return [e[1:] for e in self.events if e[0] == name]
 
+    def received(self):
+        """messageReceived as (jid, body, encrypted), without the sent time."""
+        return [a[:3] for a in self.of("messageReceived")]
+
     def wait(self, cond, timeout_ms=8000):
         assert wait_until(cond, timeout_ms), self.events
 
@@ -133,7 +137,7 @@ def test_subscription_message_chat_state_groups(pair):
     al.send_chat_state("me@localhost", "composing")
     mr.wait(lambda: ("alice@localhost", "composing") in mr.of("chatStateReceived"))
     al.send_message("me@localhost", "hello https://example.org", False)
-    mr.wait(lambda: ("alice@localhost", "hello https://example.org", False) in mr.of("messageReceived"))
+    mr.wait(lambda: ("alice@localhost", "hello https://example.org", False) in mr.received())
 
     al.set_presence("dnd", "busy")
     mr.wait(lambda: ("alice@localhost", "dnd", "busy") in mr.of("presenceReceived"))
@@ -175,10 +179,13 @@ def test_history_fetched_at_login(pair):
 
     ms.history_since = since.isoformat(timespec="seconds")
     online(me, ms, mr)
-    mr.wait(lambda: ("alice@localhost", "while you were away", False) in mr.of("messageReceived"))
+    mr.wait(lambda: ("alice@localhost", "while you were away", False) in mr.received())
     wait_until(lambda: False, 1500)
     # the same message may also come as an offline delivery: it must be shown only once
-    assert mr.of("messageReceived").count(("alice@localhost", "while you were away", False)) == 1
+    assert mr.received().count(("alice@localhost", "while you were away", False)) == 1
+    # shown with the time it was sent, not the time it was fetched
+    sent_at = next(a[3] for a in mr.of("messageReceived") if a[1] == "while you were away")
+    assert since.timestamp() - 1 <= sent_at <= since.timestamp() + 30
 
 
 def test_block(pair):
@@ -190,12 +197,12 @@ def test_block(pair):
     wait_until(lambda: False, 500)
     bob.send_message("me@localhost", "spam", False)
     wait_until(lambda: False, 1500)
-    assert ("bob@localhost", "spam", False) not in mr.of("messageReceived")
+    assert ("bob@localhost", "spam", False) not in mr.received()
     mr.wait(lambda: mr.of("blockListChanged") and mr.of("blockListChanged")[-1][0] == ["bob@localhost"])
     me.unblock_contacts(["bob@localhost"])
     mr.wait(lambda: mr.of("blockListChanged")[-1][0] == [])
     bob.send_message("me@localhost", "hello again", False)
-    mr.wait(lambda: ("bob@localhost", "hello again", False) in mr.of("messageReceived"))
+    mr.wait(lambda: ("bob@localhost", "hello again", False) in mr.received())
     assert not mr.of("error"), mr.of("error")
 
 
@@ -483,11 +490,11 @@ def test_omemo_round_trip_with_per_window_trust(me_alice, tmp_path):
     assert window == "alice@localhost" and req["own"]
     assert any(d["jid"] == "alice@localhost" for d in req["devices"])
     assert all(len(d["fingerprint"].replace(" ", "")) == 64 for d in req["devices"])
-    ar.wait(lambda: ("me@localhost", "top secret", True) in ar.of("messageReceived"))
+    ar.wait(lambda: ("me@localhost", "top secret", True) in ar.received())
     ar.wait(lambda: any("haven't approved" in n[1] for n in ar.of("notice")))  # alice never approved me
 
     me.send_message("alice@localhost", "again", True)  # same window: no question
-    ar.wait(lambda: ("me@localhost", "again", True) in ar.of("messageReceived"))
+    ar.wait(lambda: ("me@localhost", "again", True) in ar.received())
     assert len(mr.of("trustRequested")) == 1
 
     me.forget_trust("alice@localhost")  # window closed
@@ -495,7 +502,7 @@ def test_omemo_round_trip_with_per_window_trust(me_alice, tmp_path):
     answer_next_trust(me, mr, 1, approve=False)
     mr.wait(lambda: any("not sent" in n[1] for n in mr.of("notice")))
     wait_until(lambda: False, 800)
-    assert ("me@localhost", "never", True) not in ar.of("messageReceived")
+    assert ("me@localhost", "never", True) not in ar.received()
 
     # keys are on disk (0600), trust decisions are not
     f = storage_path("me@localhost")
@@ -512,14 +519,14 @@ def test_omemo_keys_survive_restart(pair):
     omemo_ready(al, ar, "me@localhost")
     al.send_message("me@localhost", "before restart", True)
     answer_next_trust(al, ar, 0)
-    mr.wait(lambda: ("alice@localhost", "before restart", True) in mr.of("messageReceived"))
+    mr.wait(lambda: ("alice@localhost", "before restart", True) in mr.received())
 
     me.logout()
     me.shutdown()
     me2, ms2, mr2 = pair("me")  # same data dir: same identity and sessions
     online(me2, ms2, mr2)
     al.send_message("me@localhost", "after restart", True)  # alice's window is still open: no question
-    mr2.wait(lambda: ("alice@localhost", "after restart", True) in mr2.of("messageReceived"))
+    mr2.wait(lambda: ("alice@localhost", "after restart", True) in mr2.received())
     assert len(ar.of("trustRequested")) == 1
 
 

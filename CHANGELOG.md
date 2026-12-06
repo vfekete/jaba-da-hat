@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Messages received while offline (held by the server or fetched from its archive) show the time
+  they were sent, not the time the app received them; with the date when it was not today.
+
 ## [1.1.1] — 2026-11-18
 
 ### Changed

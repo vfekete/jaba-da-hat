@@ -233,6 +233,17 @@ class Transfer(QObject):
         return self._state in ("completed", "cancelled", "failed", "declined")
 
 
+def message_time(sent_at: float, now: datetime | None = None) -> str:
+    """Local time of a message sent at Unix time *sent_at*: "14:03" today, "5 Dec 14:03" on another day."""
+    when = datetime.fromtimestamp(sent_at)
+    now = now or datetime.now()
+    if when.date() == now.date():
+        return f"{when:%H:%M}"
+    if when.year == now.year:
+        return f"{when.day} {when:%b %H:%M}"
+    return f"{when.day} {when:%b %Y %H:%M}"
+
+
 class MessageModel(_RoleModel):
     """In-memory conversation of a single open chat window."""
 
@@ -258,8 +269,11 @@ class MessageModel(_RoleModel):
         self._rows.append(row)
         self.endInsertRows()
 
-    def add_text(self, direction: str, text: str, encrypted: bool = False) -> None:
-        self._append({"direction": direction, "kind": "text", "html": linkify(text), "encrypted": encrypted})
+    def add_text(self, direction: str, text: str, encrypted: bool = False, sent_at: float = 0.0) -> None:
+        row = {"direction": direction, "kind": "text", "html": linkify(text), "encrypted": encrypted}
+        if sent_at:
+            row["time"] = message_time(sent_at)
+        self._append(row)
 
     def add_system(self, text: str) -> None:
         self._append({"direction": "system", "kind": "text", "html": linkify(text)})

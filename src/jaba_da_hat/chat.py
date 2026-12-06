@@ -110,9 +110,9 @@ class ChatSession(QObject):
         return self._window_open
 
     # ---- incoming ----------------------------------------------------
-    def receive(self, body: str, encrypted: bool) -> None:
+    def receive(self, body: str, encrypted: bool, sent_at: float = 0.0) -> None:
         self.set_remote_typing(False)
-        self._messages.add_text("in", body, encrypted)
+        self._messages.add_text("in", body, encrypted, sent_at)
 
     def set_remote_typing(self, typing: bool) -> None:
         if not self._app.settings.show_typing:

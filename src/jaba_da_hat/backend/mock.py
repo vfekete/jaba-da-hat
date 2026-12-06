@@ -125,7 +125,7 @@ class MockBackend(Backend):
         c = self._roster.get(jid)
         if c and c["presence"] != "offline":
             self._later(400, lambda: self.chatStateReceived.emit(jid, "composing"))
-            self._later(1800, lambda: self.messageReceived.emit(jid, random.choice(REPLIES), encrypt))
+            self._later(1800, lambda: self.messageReceived.emit(jid, random.choice(REPLIES), encrypt, 0.0))
 
     def send_chat_state(self, jid: str, state: str) -> None:
         self.sent.append(("chatstate", jid, state))
@@ -168,7 +168,7 @@ class MockBackend(Backend):
         jid = jid or random.choice([j for j, c in self._roster.items() if c["presence"] != "offline"])
         self.chatStateReceived.emit(jid, "composing")
         self._later(1200, lambda: self.messageReceived.emit(
-            jid, random.choice(REPLIES + ["Hi! Are you there?", "Check www.example.net, please."]), True))
+            jid, random.choice(REPLIES + ["Hi! Are you there?", "Check www.example.net, please."]), True, 0.0))
 
     # ---- roster ------------------------------------------------------
     def add_contact(self, jid: str, name: str, groups: list[str]) -> None:

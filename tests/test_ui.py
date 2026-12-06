@@ -79,7 +79,7 @@ def test_tray_icon_kind_follows_activity(ui):
     ui.backend.simulate_file_offer("alice@example.org")
     assert tray._kind == "file" and ui.pending_file_offers() == 1
     assert tray._wiggle.isActive()
-    ui.backend.messageReceived.emit("bob@example.org", "hi", False)
+    ui.backend.messageReceived.emit("bob@example.org", "hi", False, 0.0)
     assert tray._kind == "message"
     ui.mark_read("bob@example.org")
     assert tray._kind == "file"
@@ -95,9 +95,9 @@ def test_tray_activate_opens_all_waiting_chats(ui):
     tray = Tray(ui)
     tray.activate()
     assert ui.windows == {} and ui._singletons == {}  # nothing waiting → nothing happens
-    ui.backend.messageReceived.emit("bob@example.org", "hi", False)
-    ui.backend.messageReceived.emit("carol@example.net", "hello", False)
-    ui.backend.messageReceived.emit("bob@example.org", "still there?", False)
+    ui.backend.messageReceived.emit("bob@example.org", "hi", False, 0.0)
+    ui.backend.messageReceived.emit("carol@example.net", "hello", False, 0.0)
+    ui.backend.messageReceived.emit("bob@example.org", "still there?", False, 0.0)
     ui.backend.simulate_file_offer("erin@example.org")
     tray.activate()
     assert set(ui.windows) == {"bob@example.org", "carol@example.net", "erin@example.org"}
