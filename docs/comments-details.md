@@ -41,9 +41,10 @@ The autostart and launcher entries must start *this* copy of the app.
 When running from source that is `<venv python> -m jaba_da_hat`. In a Nuitka
 onefile build the code runs from an extraction directory, so `sys.executable`
 points inside that cache, not at the `jdh-<version>` file the user owns.
-Nuitka exports the original binary path in `NUITKA_ONEFILE_BINARY` (verified
-against the built binary), with `sys.argv[0]` as a fallback for
-non-onefile compiled builds.
+Nuitka versions that export the original binary path do so in
+`NUITKA_ONEFILE_BINARY`. Nuitka 4.3 does not set it (checked in the built
+binary); there `sys.argv[0]` is the binary's full path. So always use
+`self_command()`, never the variable alone.
 
 ## src/jaba_da_hat/tray.py
 
@@ -518,3 +519,23 @@ on the first plugin. build.sh creates a client exactly like the app does,
 initialises its plugins, and passes every loaded `slixmpp.plugins.*` /
 `slixmpp.features.*` package to `--include-package`. The list stays correct
 when the backend starts using a new XEP.
+
+## src/jaba_da_hat/autostart.py (upgrade)
+
+### [27] The binary installs itself as ~/.local/bin/jdh
+
+`~/.local/bin` is where the XDG base directory spec puts a user's executables. The name has no
+version, so the launcher and autostart entries never need to follow a new file name — an autostart
+entry left at `jdh-1.1.1` kept starting that version after an upgrade. Which version is installed
+is recorded in the launcher (`X-AppVersion`). Copying goes through a temporary file and
+`os.replace`: a failed copy leaves the old version working, and a running one can be replaced.
+
+- An existing `~/.local/bin/jdh` is replaced only if our launcher or autostart entry starts it;
+  anything else there belongs to someone else.
+- If copying fails, the entries are not touched either, so they keep starting the installed version.
+- Same version started from elsewhere: nothing is copied and the entries keep pointing at the
+  installed copy. `--register` installs regardless (rebuilt binary, deliberate downgrade).
+- Without more, single-instance handling would make the new binary show the *old* running one and
+  exit. After installing it therefore sends SIGTERM (the same clean exit as at logout, [5]) to the
+  process behind the instance socket, identified with `SO_PEERCRED`. Versions before this one
+  have no "quit" message on that socket, but all of them handle SIGTERM.

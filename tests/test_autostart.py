@@ -71,3 +71,19 @@ def test_refresh_rewrites_stale_entry_of_same_version(isolated_home):
     assert autostart.refresh_registration() == "updated"
     assert f"Icon={autostart.icon_file()}" in f.read_text()
     assert autostart.refresh_registration() == "current"
+
+
+def test_register_and_refresh_repoint_old_autostart(isolated_home):
+    auto = autostart.autostart_file()
+    auto.parent.mkdir(parents=True, exist_ok=True)
+    old = "[Desktop Entry]\nExec=/old/jdh-0.0.1\n"
+    auto.write_text(old)
+    autostart.install_desktop_entry()  # --register
+    assert "/old/" not in auto.read_text()
+    auto.write_text(old)  # launcher already current, only autostart is old
+    assert autostart.refresh_registration() == "updated"
+    assert "/old/" not in auto.read_text()
+    assert autostart.refresh_registration() == "current"
+    auto.write_text(old + "Hidden=true\n")  # switched off: left alone
+    assert autostart.refresh_registration() == "current"
+    assert "/old/" in auto.read_text()

@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.3] — 2026-12-28
+
+### Added
+- The binary installs itself as `~/.local/bin/jdh` when started, if no version or an older one is
+  installed: launcher and autostart entries point there, and it takes over from a running older
+  version. Binaries kept elsewhere are not deleted. `--unregister` removes the installed binary too.
+
+### Fixed
+- After an upgrade, login could keep starting the previous version: registering the new one
+  (`--register`) updated the launcher but not the autostart entry, and later starts didn't notice.
+- Message times: a message its sender wrote while offline shows when it was written, not when the
+  server got it; copies of messages delivered to another device keep their original time.
+
 ## [1.1.2] — 2026-12-06
 
 ### Changed

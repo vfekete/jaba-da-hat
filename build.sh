@@ -90,4 +90,4 @@ SMOKE_CACHE=$(mktemp -d)
 XDG_CACHE_HOME="$SMOKE_CACHE" "./$OUT" --version
 rm -rf "$SMOKE_CACHE"
 echo "done: $OUT  ($(du -h "$OUT" | cut -f1))"
-echo "install launcher + icon for your user with:  ./$OUT --register"
+echo "install for your user (~/.local/bin/jdh, launcher, icon) with:  ./$OUT --register"

@@ -678,7 +678,7 @@ def _make_client_class():
             on("changed_status", self._on_presence)
             on("roster_subscription_request", self._on_subscription_request)
             on("message", self._on_message)
-            on("carbon_received", lambda m: self._on_message(m["carbon_received"]))
+            on("carbon_received", self._on_carbon_received)
             on("carbon_sent", self._on_carbon_sent)
             on("chatstate", self._on_chat_state)
             on("blocked", lambda iq: self._on_block_push(iq, "block"))
@@ -841,9 +841,14 @@ def _make_client_class():
         def _on_message(self, msg) -> None:
             asyncio.ensure_future(self._process(msg))
 
+        def _on_carbon_received(self, msg) -> None:
+            sent_at = _sent_at(msg.get_plugin("carbon_received")["forwarded"])
+            asyncio.ensure_future(self._process(msg["carbon_received"], sent_at=sent_at))
+
         async def _process(self, msg, archive_id: str = "", sent_at: float = 0.0) -> None:
             async with self._msg_lock:
-                sent_at = sent_at or _sent_at(msg)
+                # The sender's own stamp (typed while they were offline) is older than the server's.
+                sent_at = min((t for t in (sent_at, _sent_at(msg)) if t), default=0.0)
                 mtype = msg["type"]
                 peer = msg["from"].bare
                 if mtype == "error":
@@ -962,10 +967,19 @@ def _make_client_class():
 
 
 def _sent_at(stanza) -> float:
-    """Unix time from a stanza's XEP-0203 <delay/> (offline storage, archive), or 0 when it has none."""
-    delay = stanza.get_plugin("delay", check=True)
-    stamp = delay["stamp"] if delay is not None else None
-    return stamp.timestamp() if stamp else 0.0
+    """Unix time from a stanza's XEP-0203 <delay/>, or 0 when it has none.
+
+    Both the sender's client and the servers on the way may add one; the earliest is when it was written.
+    """
+    from slixmpp.plugins import xep_0082
+
+    times = []
+    for delay in stanza.xml.findall("{urn:xmpp:delay}delay"):
+        try:
+            times.append(xep_0082.parse(delay.get("stamp", "")).timestamp())
+        except ValueError:
+            log.debug("ignoring an invalid delay stamp")
+    return min(times, default=0.0)
 
 
 def _max_upload_size(info) -> int:

@@ -7,7 +7,7 @@ No other protocols, no plugins: just XMPP done properly.
 
 Why? Because Pidgin crashes on Ubuntu 26.06 and psi too and others are, well, lame.
 
-> **Status: 1.1.2.** Connects to real XMPP servers (login, contacts, presence,
+> **Status: 1.1.3.** Connects to real XMPP servers (login, contacts, presence,
 > subscriptions, messages, typing, server history) and transfers files over Jingle or HTTP
 > Upload, with pause / resume, and encrypts chats and files with OMEMO (you approve every device,
 > per chat window). See [docs/PLAN.md](docs/PLAN.md).
@@ -68,14 +68,19 @@ instance with another `--config` file can log in as `alice@localhost` to chat wi
 ## Build a single binary
 
 ```bash
-./build.sh                  # → build/jdh-<version>, e.g. build/jdh-1.1.2
-./build/jdh-1.1.2 --register     # register for your user: launcher (.desktop) + icon
-./build/jdh-1.1.2 --unregister   # remove launcher, autostart entry and icon
+./build.sh                  # → build/jdh-<version>, e.g. build/jdh-1.1.3
+./build/jdh-1.1.3 --register     # install for your user: ~/.local/bin/jdh, launcher (.desktop), icon
+./build/jdh-1.1.3 --unregister   # remove all of these and the autostart entry (settings and keys stay)
 ```
 
-At every start the binary checks the registration: if the app is not registered it registers
-itself, and if an older version is registered it re-registers, so the launcher and the autostart
-entry point to the new binary. A newer registered version is left alone.
+Starting the binary is enough to install it: if the app is not installed yet, or an older version
+is, it copies itself to `~/.local/bin/jdh`, points the launcher and the autostart entry there, and
+closes a running older version so the new one takes over. A newer installed version is left alone.
+The same version is not copied again; `--register` always installs the binary it is run with.
+
+Versions before 1.1.3 ran from wherever you kept them (e.g. `~/apps/jdh-1.1.2`). Those files are not
+deleted; a `jdh` link next to them is pointed at `~/.local/bin/jdh`. A `~/.local/bin/jdh` that is
+not this app is never overwritten.
 
 The tray icon is as big as the panel lets it be. To make all tray icons bigger, raise the
 AppIndicator extension's icon size (0 = panel default), e.g.

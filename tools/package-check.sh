@@ -15,6 +15,7 @@ mkdir -p "$H" "$T/tmp"
 cleanup() { for p in $(ours); do kill -TERM "$p" 2>/dev/null; done; rm -rf "$T"; }
 trap cleanup EXIT
 APPS=$H/.local/share/applications/jaba-da-hat.desktop
+INST=$H/.local/bin/jdh
 AUTO=$H/.config/autostart/jaba-da-hat.desktop
 FAILS=0
 ok()   { printf '  \e[32mok\e[0m   %s\n' "$1"; }
@@ -46,11 +47,12 @@ start_stop; rc=$?
 check "quits cleanly on SIGTERM (exit $rc)" '[[ $rc -eq 0 ]]'
 check "no process left behind" '[[ -z "$(ours)" ]]'
 check "launcher registered" '[[ -f "$APPS" ]]'
-check "launcher Exec is this binary" '[[ "$(field Exec "$APPS")" == "$BIN" ]]'
+check "installed as ~/.local/bin/jdh, identical" 'cmp -s "$BIN" "$INST" && [[ -x $INST ]]'
+check "launcher Exec is the installed binary" '[[ "$(field Exec "$APPS")" == "$INST" ]]'
 check "launcher icon exists" '[[ -f "$(field Icon "$APPS")" ]]'
 check "launcher records version $VERSION" '[[ "$(field X-AppVersion "$APPS")" == "$VERSION" ]]'
 check "autostart entry created (start at login is the default)" '[[ -f "$AUTO" ]]'
-check "autostart Exec is this binary --autostart" '[[ "$(field Exec "$AUTO")" == "$BIN --autostart" ]]'
+check "autostart Exec is the installed binary --autostart" '[[ "$(field Exec "$AUTO")" == "$INST --autostart" ]]'
 if command -v desktop-file-validate >/dev/null; then
     check "launcher passes desktop-file-validate" 'desktop-file-validate "$APPS" >/dev/null 2>&1'
     check "autostart passes desktop-file-validate" 'desktop-file-validate "$AUTO" >/dev/null 2>&1'
@@ -71,7 +73,7 @@ sed -i "s/^X-AppVersion=.*/X-AppVersion=0.0.1/" "$APPS"
 sed -i "s|^Exec=.*|Exec=/old/place/jdh-0.0.1 --autostart|" "$AUTO"
 WAIT=4 start_stop
 check "launcher re-registered to $VERSION" '[[ "$(field X-AppVersion "$APPS")" == "$VERSION" ]]'
-check "autostart now points at this binary" '[[ "$(field Exec "$AUTO")" == "$BIN --autostart" ]]'
+check "autostart now points at the installed binary" '[[ "$(field Exec "$AUTO")" == "$INST --autostart" ]]'
 
 echo "5. a newer version is registered"
 sed -i "s/^X-AppVersion=.*/X-AppVersion=99.0.0/" "$APPS"
@@ -80,6 +82,7 @@ check "newer registration left alone" '[[ "$(field X-AppVersion "$APPS")" == "99
 
 echo "6. --unregister"
 run --unregister >/dev/null 2>&1
+check "installed binary removed" '[[ ! -e "$INST" ]]'
 check "launcher removed" '[[ ! -e "$APPS" ]]'
 check "autostart entry removed" '[[ ! -e "$AUTO" ]]'
 check "icons removed" '[[ -z "$(find "$H/.local/share/icons" -name "jaba-da-hat*" 2>/dev/null)" ]]'
@@ -87,8 +90,30 @@ check "settings kept (user data)" '[[ -f "$H/.config/jaba-da-hat/config.json" ]]
 
 echo "7. explicit --register"
 run --register >/dev/null 2>&1
-check "launcher registered again" '[[ -f "$APPS" ]]'
+check "binary and launcher installed again" '[[ -x "$INST" && -f "$APPS" ]]'
 check "no autostart from --register alone" '[[ ! -e "$AUTO" ]]'
+
+echo "8. upgrade from a version kept in ~/apps, while it is running"
+rm -f "$INST"
+mkdir -p "$H/apps"
+cp "$BIN" "$H/apps/jdh-0.0.1"
+ln -s "$H/apps/jdh-0.0.1" "$H/apps/jdh"
+sed -i "s/^X-AppVersion=.*/X-AppVersion=99.0.0/; s|^Exec=.*|Exec=$H/apps/jdh-0.0.1|" "$APPS"  # so this copy starts without installing
+(exec "${ENV[@]}" "$H/apps/jdh-0.0.1") >"$T/old.log" 2>&1 &
+OLD=$!
+sleep 5
+check "older copy runs" 'kill -0 $OLD 2>/dev/null'
+sed -i "s/^X-AppVersion=.*/X-AppVersion=0.0.1/" "$APPS"
+printf '[Desktop Entry]\nType=Application\nName=x\nExec=%s\n' "$H/apps/jdh-0.0.0" >"$AUTO"
+WAIT=8 start_stop; rc=$?
+check "older running copy was closed" '! kill -0 $OLD 2>/dev/null'
+kill -TERM "$OLD" 2>/dev/null  # only if the check above failed
+wait "$OLD"; oldrc=$?
+check "it quit cleanly (exit $oldrc)" '[[ $oldrc -eq 0 ]]'
+check "the new one took over and quit cleanly (exit $rc)" '[[ $rc -eq 0 ]] && grep -q " starting" "$T/run.log"'
+check "installed as ~/.local/bin/jdh, identical" 'cmp -s "$BIN" "$INST" && [[ -x $INST ]]'
+check "old file kept, apps/jdh link follows" '[[ -f "$H/apps/jdh-0.0.1" && "$(readlink -f "$H/apps/jdh")" == "$INST" ]]'
+check "launcher and autostart start the installed binary" '[[ "$(field Exec "$APPS")" == "$INST" && "$(field Exec "$AUTO")" == "$INST --autostart" ]]'
 
 echo "files the app created in the empty home:"
 (cd "$H" && find . -type f ! -path "./.cache/jaba-da-hat/*" | sort | sed 's/^/  /')
